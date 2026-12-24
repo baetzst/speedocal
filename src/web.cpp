@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Weboberflaeche mit Reitern: Status, Einstellungen, Firmware.
+// Design wie bei logamatic-mqtt und SMA-yasdi-ESP (dort LGPL-2.1-or-later).
+#include <Update.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include "config.h"
+#include "net.h"
+#include "tachosignal.h"
+#include "version.h"
+
+static WebServer server(80);
+static uint32_t restartAt = 0;
+static bool updateAllowed = false;
+
+static const char CSS[] PROGMEM =
+  "body{background:#f8f9fa;color:#212529;font:16px/1.5 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;margin:0}"
+  ".wrap{max-width:600px;margin:0 auto;padding:0 12px 24px}.wrap.wide{max-width:1000px}"
+  "nav{background:#007bff;border-radius:.25rem;margin:16px 0;padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center}"
+  "nav h1{color:#fff;font-size:1.25rem;font-weight:700;margin:0 14px 0 0}"
+  "nav a{color:rgba(255,255,255,.7);text-decoration:none;padding:.5rem .6rem}"
+  "nav a.on,nav a:hover{color:#fff}"
+  ".card{background:#fff;border:1px solid rgba(0,0,0,.125);border-radius:.25rem;margin-bottom:16px}"
+  ".card h6{margin:0;background:#6c757d;color:#fff;padding:.7rem 1.25rem;font-size:1rem;font-weight:500;border-radius:.2rem .2rem 0 0}"
+  ".card .b{padding:1.25rem 1.25rem .25rem}"
+  ".row{display:flex;flex-wrap:wrap;align-items:center;margin-bottom:1rem}"
+  ".row>label{flex:0 0 33%;padding-right:12px;box-sizing:border-box}"
+  ".row .v{flex:1 1 0;min-width:0}"
+  "input,select{width:100%;box-sizing:border-box;height:calc(1.5em + .75rem + 2px);padding:.375rem .75rem;font:inherit;"
+  "border:1px solid #ced4da;border-radius:.25rem;background:#fff}"
+  "input:disabled{background:#e9ecef}input[type=checkbox],input[type=radio]{width:auto;height:auto;margin-right:.5rem}"
+  ".btn{display:inline-block;padding:.375rem .75rem;font:inherit;color:#fff;background:#007bff;border:1px solid #007bff;"
+  "border-radius:.25rem;cursor:pointer;margin:0 .5rem 1rem 0;text-decoration:none}"
+  ".btn.g{background:#6c757d;border-color:#6c757d}.btn.x{background:#dc3545;border-color:#dc3545}"
+  ".btn.w{display:block;width:100%;margin-right:0}.btn:disabled{opacity:.6}"
+  ".alert{padding:.75rem 1.25rem;border-radius:.25rem;margin-bottom:1rem}"
+  ".ok{background:#d4edda;color:#155724}.er{background:#f8d7da;color:#721c24}.wa{background:#fff3cd;color:#856404}"
+  ".bar{position:relative;height:calc(1.5em + .75rem + 2px);background:#e9ecef;border:1px solid #ced4da;border-radius:.25rem;overflow:hidden}"
+  ".bar i{display:block;height:100%;background:#007bff}"
+  ".bar span{position:absolute;left:0;right:0;top:0;line-height:calc(1.5em + .75rem);text-align:center}"
+  "pre{background:#111;color:#ddd;padding:.5rem;height:60vh;overflow:auto;font-size:.8rem;margin:0 0 1rem}"
+  "small{color:#6c757d}"
+  "@media(max-width:576px){.row>label{flex:0 0 100%;margin-bottom:.3rem}.row .v{flex:0 0 100%}}";
+
+// ---------------------------------------------------------------- Bausteine
+static String esc(const String &s) {
+  String o;
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '&') o += "&amp;";
+    else if (c == '<') o += "&lt;";
+    else if (c == '>') o += "&gt;";
+    else if (c == '"') o += "&quot;";
+    else o += c;
+  }
+  return o;
+}
+
+static void navLink(String &p, const char *href, const char *text, const char *current) {
+  p += String("<a href=\"") + href + "\"" + (strcmp(href, current) == 0 ? " class=\"on\"" : "") + ">" + text + "</a>";
+}
+
+static void head(String &p, const char *tab) {
+  p += "<!DOCTYPE html><html lang=\"de\"><head><meta charset=\"utf-8\">"
+       "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+       "<title>SpeedoCal</title><link rel=\"stylesheet\" href=\"/s.css?v=" FW_VERSION "\"></head><body>"
+       "<div class=\"wrap\"><nav><h1>SpeedoCal</h1>";
+  navLink(p, "/", "Status", tab);
+  navLink(p, "/settings", "Einstellungen", tab);
+  navLink(p, "/firmware", "Firmware", tab);
+  p += "</nav>";
+}
+
+static void sendPage(String &p) {
+  p += "</div></body></html>";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/html; charset=utf-8", p);
+}
+
+static void cardOpen(String &p, const String &title) {
+  p += "<div class=\"card\"><h6>" + title + "</h6><div class=\"b\">";
+}
+static void cardClose(String &p) { p += "</div></div>"; }
+static void rowOpen(String &p, const char *label) {
+  p += String("<div class=\"row\"><label>") + label + "</label><div class=\"v\">";
+}
+static void rowClose(String &p) { p += "</div></div>"; }
+
+static void rowRO(String &p, const char *label, const String &value, const char *id = "") {
+  rowOpen(p, label);
+  p += String("<input disabled id=\"") + id + "\" value=\"" + esc(value) + "\">";
+  rowClose(p);
+}
+
+static void rowInput(String &p, const char *label, const String &attributes) {
+  rowOpen(p, label);
+  p += "<input " + attributes + ">";
+  rowClose(p);
+}
+
+// Nach einem Neustart warten, bis das Geraet wieder antwortet
+static void messagePage(const char *tab, const char *kind, const char *text) {
+  String p;
+  head(p, tab);
+  p += String("<div class=\"alert ") + kind + "\">" + text + "</div>";
+  p += "<script>setTimeout(function w(){fetch('/',{cache:'no-store'}).then(function(){location.href='/'})"
+       ".catch(function(){setTimeout(w,2000)})},6000)</script>";
+  sendPage(p);
+}
+
+static void redirect(const char *to) {
+  server.sendHeader("Location", to);
+  server.send(303, "text/plain", "");
+}
+
+// ---------------------------------------------------------------- Zugriff
+static bool authorized() {
+  if (!config.webPass.length() || server.authenticate("admin", config.webPass.c_str())) return true;
+  server.requestAuthentication();
+  return false;
+}
+
+// Aendernde Anfragen nicht von fremden Webseiten annehmen
+static bool sameOrigin() {
+  String origin = server.header("Origin");
+  return !origin.length() || origin == "http://" + server.hostHeader();
+}
+
+static bool allowPost() {
+  if (!authorized()) return false;
+  if (sameOrigin()) return true;
+  server.send(403, "text/plain", "fremder Ursprung");
+  return false;
+}
+
+// ---------------------------------------------------------------- Status
+static String uptime() {
+  uint32_t s = millis() / 1000;
+  char b[32];
+  snprintf(b, sizeof(b), "%lud %luh %lum %lus", (unsigned long)(s / 86400),
+           (unsigned long)(s / 3600 % 24), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
+  return b;
+}
+
+static String jsonString(const String &in) {
+  String out = "\"";
+  for (size_t i = 0; i < in.length(); i++) {
+    char c = in[i];
+    if (c == '"' || c == '\\') out += '\\';
+    if ((uint8_t)c >= 0x20) out += c;
+  }
+  return out + "\"";
+}
+
+static String de(float value, int digits) {
+  String s(value, digits);
+  s.replace('.', ',');
+  return s;
+}
+
+static void handleStatusJson() {
+  if (!authorized()) return;
+  SignalStatus s = signalStatus();
+  String pos = String(s.position + 1);
+  if (config.name[s.position].length()) pos += " (" + config.name[s.position] + ")";
+  String speed = config.wegzahl ? de(s.hzOut * 3600 / config.wegzahl, 0) + " km/h" : String("-");
+  String json = "{\"pos\":" + jsonString(pos);
+  json += ",\"fak\":" + jsonString(de(s.faktor / 1000.0f, 3));
+  json += ",\"hzin\":" + jsonString(de(s.hzIn, 1) + " Hz");
+  json += ",\"hzout\":" + jsonString(de(s.hzOut, 1) + " Hz");
+  json += ",\"speed\":" + jsonString(speed);
+  json += ",\"pin\":" + jsonString(String(s.pulseIn));
+  json += ",\"pout\":" + jsonString(String(s.pulseOut));
+  json += ",\"up\":" + jsonString(uptime());
+  json += ",\"heap\":" + jsonString(String(ESP.getFreeHeap()) + " B");
+  json += ",\"net\":" + jsonString(networkStatus()) + "}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", json);
+}
+
+static void handleStatusPage() {
+  if (!authorized()) return;
+  String p;
+  head(p, "/");
+  cardOpen(p, "Tachosignal");
+  rowRO(p, "Schalterstellung", "", "pos");
+  rowRO(p, "Faktor", "", "fak");
+  rowRO(p, "Eingang", "", "hzin");
+  rowRO(p, "Ausgang", "", "hzout");
+  rowRO(p, "Angezeigtes Tempo (rechnerisch)", "", "speed");
+  rowRO(p, "Pulse Eingang", "", "pin");
+  rowRO(p, "Pulse Ausgang", "", "pout");
+  cardClose(p);
+  cardOpen(p, "Ger&auml;t");
+  rowRO(p, "Version", FW_VERSION);
+  rowRO(p, "Uptime", "", "up");
+  rowRO(p, "Freier Speicher", "", "heap");
+  rowRO(p, "Netzwerk", "", "net");
+  cardClose(p);
+  p += "<script>function upd(){fetch('/status.json',{cache:'no-store'}).then(function(r){return r.json()})"
+       ".then(function(d){for(var k in d){var e=document.getElementById(k);if(e)e.value=d[k]}})"
+       ".catch(function(){}).then(function(){setTimeout(upd,1000)})}upd();</script>";
+  sendPage(p);
+}
+
+// ---------------------------------------------------------------- Einstellungen
+static void handleSettings() {
+  if (!authorized()) return;
+  int active = signalStatus().position;
+  String p;
+  head(p, "/settings");
+  if (server.hasArg("ok")) p += "<div class=\"alert ok\">Gespeichert.</div>";
+
+  p += "<form method=\"post\" action=\"/factors\">";
+  cardOpen(p, "Faktoren je Schalterstellung");
+  for (int i = 0; i < POSITIONS; i++) {
+    p += String("<p><b>Stellung ") + (i + 1) + "</b> <small>GPIO6 " + ((i & 1) ? "zu" : "offen") + ", GPIO7 " +
+         ((i & 2) ? "zu" : "offen") + (i == active ? " &ndash; <b>aktiv</b>" : "") + "</small></p>";
+    rowInput(p, "Bezeichnung", String("name=\"n") + i + "\" maxlength=\"24\" value=\"" + esc(config.name[i]) + "\"");
+    rowInput(p, "Faktor", String("name=\"f") + i + "\" type=\"number\" step=\"0.001\" min=\"0.2\" max=\"5\" required value=\"" +
+                              String(config.faktor[i] / 1000.0f, 3) + "\"");
+  }
+  p += "<p><small>Ausgangsfrequenz = Eingangsfrequenz &times; Faktor. Abgleich nach GPS: "
+       "neuer Faktor = alter Faktor &times; GPS-Tempo / Tachoanzeige.</small></p>";
+  rowInput(p, "Wegzahl Tacho", "name=\"wegzahl\" type=\"number\" min=\"0\" max=\"100000\" value=\"" + String(config.wegzahl) + "\"");
+  p += "<p><small>Impulse/km des Tachos, nur f&uuml;r die km/h-Anzeige im Status (0 = aus). &Auml;nderungen gelten sofort.</small></p>"
+       "<button class=\"btn w\">Faktoren speichern</button>";
+  cardClose(p);
+  p += "</form>";
+
+  p += "<form method=\"post\" action=\"/network\">";
+  cardOpen(p, "Netzwerk und Zugriff");
+  rowInput(p, "Passwort Access Point", "name=\"appass\" type=\"password\" minlength=\"8\" maxlength=\"63\" autocomplete=\"new-password\" placeholder=\"(unver&auml;ndert)\"");
+  rowInput(p, "WLAN (optional)", "name=\"ssid\" maxlength=\"32\" placeholder=\"leer = nur Access Point\" value=\"" + esc(config.ssid) + "\"");
+  rowInput(p, "WLAN-Passwort", String("name=\"wifipass\" type=\"password\" maxlength=\"64\" autocomplete=\"new-password\" placeholder=\"") +
+                                  (config.wifiPass.length() ? "(unver&auml;ndert)\"" : "\""));
+  rowInput(p, "Web-Passwort", String("name=\"webpass\" type=\"password\" maxlength=\"64\" autocomplete=\"new-password\" placeholder=\"") +
+                                  (config.webPass.length() ? "(unver&auml;ndert)\"" : "kein Login\""));
+  rowOpen(p, "");
+  p += "<label><input type=\"checkbox\" name=\"nowebpass\" value=\"1\">Web-Passwort entfernen</label>";
+  rowClose(p);
+  p += "<p><small>Benutzername f&uuml;r das Web-Passwort: <b>admin</b>.</small></p>"
+       "<button class=\"btn w\">Speichern &amp; Neustart</button>";
+  cardClose(p);
+  p += "</form>";
+
+  cardOpen(p, "Wartung");
+  p += "<form method=\"post\" action=\"/reboot\" style=\"display:inline\"><button class=\"btn g\">Neu starten</button></form>"
+       "<form method=\"post\" action=\"/reset\" style=\"display:inline\" onsubmit=\"return confirm('Alle Einstellungen zur&uuml;cksetzen?')\">"
+       "<button class=\"btn x\">Werkseinstellungen</button></form>";
+  cardClose(p);
+  sendPage(p);
+}
+
+static void handleFactors() {
+  if (!allowPost()) return;
+  for (int i = 0; i < POSITIONS; i++) {
+    String v = server.arg(String("f") + i);
+    v.replace(',', '.');
+    long f = lroundf(v.toFloat() * 1000);
+    if (f >= FAKTOR_MIN && f <= FAKTOR_MAX) config.faktor[i] = f;
+    if (server.hasArg(String("n") + i)) config.name[i] = server.arg(String("n") + i).substring(0, 24);
+  }
+  long w = server.arg("wegzahl").toInt();
+  if (w >= 0 && w <= 100000) config.wegzahl = w;
+  saveConfig();
+  signalApplyFactor();
+  redirect("/settings?ok=1");
+}
+
+static void handleNetwork() {
+  if (!allowPost()) return;
+  String ssid = server.arg("ssid");
+  // neues WLAN: altes Passwort nicht weiterverwenden
+  if (server.arg("wifipass").length() || ssid != config.ssid) config.wifiPass = server.arg("wifipass");
+  config.ssid = ssid;
+  if (server.arg("appass").length() >= 8) config.apPass = server.arg("appass");
+  if (server.arg("webpass").length()) config.webPass = server.arg("webpass");
+  if (server.arg("nowebpass") == "1") config.webPass = "";
+  saveConfig();
+  messagePage("/settings", "ok", "Gespeichert. Neustart &hellip;");
+  restartAt = millis() + 1000;
+}
+
+// ---------------------------------------------------------------- Firmware
+static void handleFirmware() {
+  if (!authorized()) return;
+  String p;
+  head(p, "/firmware");
+  cardOpen(p, "Firmware-Update");
+  rowRO(p, "Installierte Version", FW_VERSION);
+  p += "<p><small>Datei <code>.pio/build/esp32c3/firmware.bin</code> hochladen. Nur im Stand aktualisieren.</small></p>"
+       "<form method=\"post\" action=\"/update\" enctype=\"multipart/form-data\">"
+       "<p><input type=\"file\" name=\"fw\" accept=\".bin\" required></p>"
+       "<button class=\"btn w\">Hochladen und installieren</button></form>";
+  cardClose(p);
+  sendPage(p);
+}
+
+static void handleUpload() {
+  HTTPUpload &up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    updateAllowed = (!config.webPass.length() || server.authenticate("admin", config.webPass.c_str())) && sameOrigin();
+    if (updateAllowed) Update.begin(UPDATE_SIZE_UNKNOWN);
+  } else if (!updateAllowed) {
+    return;
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    Update.write(up.buf, up.currentSize);
+  } else if (up.status == UPLOAD_FILE_END) {
+    Update.end(true);
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+  }
+}
+
+static void handleUpdateDone() {
+  if (!allowPost()) return;
+  if (updateAllowed && Update.isFinished() && !Update.hasError()) {
+    messagePage("/firmware", "ok", "Update installiert. Neustart &hellip;");
+    restartAt = millis() + 1000;
+  } else {
+    messagePage("/firmware", "er", "Update fehlgeschlagen.");
+  }
+}
+
+void webBegin() {
+  static const char *headers[] = {"Origin"};
+  server.collectHeaders(headers, 1);
+  server.on("/", HTTP_GET, handleStatusPage);
+  server.on("/status.json", HTTP_GET, handleStatusJson);
+  server.on("/settings", HTTP_GET, handleSettings);
+  server.on("/factors", HTTP_POST, handleFactors);
+  server.on("/network", HTTP_POST, handleNetwork);
+  server.on("/firmware", HTTP_GET, handleFirmware);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpload);
+  server.on("/reboot", HTTP_POST, []() {
+    if (!allowPost()) return;
+    messagePage("/settings", "ok", "Neustart &hellip;");
+    restartAt = millis() + 1000;
+  });
+  server.on("/reset", HTTP_POST, []() {
+    if (!allowPost()) return;
+    resetConfig();
+    messagePage("/settings", "ok", "Werkseinstellungen geladen. Neustart &hellip;");
+    restartAt = millis() + 1000;
+  });
+  server.on("/s.css", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "max-age=86400");
+    server.send_P(200, "text/css", CSS);
+  });
+  // Captive Portal: unbekannte Adressen auf die Startseite
+  server.onNotFound([]() {
+    server.sendHeader("Location", String("http://") + server.client().localIP().toString() + "/");
+    server.send(302, "text/plain", "");
+  });
+  server.begin();
+}
+
+void webLoop() {
+  server.handleClient();
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
+}

@@ -1,1 +1,95 @@
-# speedocal
+# SpeedoCal
+
+Tacho-Kalibrierer für PKW mit ESP32-C3. Die Schaltung sitzt in der Leitung zwischen Geber und
+Kombiinstrument, liest das 12-V-Rechtecksignal und gibt es mit einem einstellbaren Faktor wieder
+als 12-V-Rechteck aus, zum Beispiel nach einem Räder- oder Getriebewechsel.
+
+**Stand:** Beta. Die Pulslogik ist auf dem PC getestet und die Firmware baut; auf Hardware und im
+Fahrzeug ist sie noch nicht erprobt.
+
+## Funktionen
+
+- Faktor 0,2 bis 5,0, getrennt für 4 Schalterstellungen, im Webinterface einstellbar
+- Umschalten auch während der Fahrt
+- Kein Festhalten eines alten Tempos beim Anhalten, keine Altlasten beim Anfahren
+- Webinterface mit Status, Einstellungen und Firmware-Upload
+- Eigener Access Point, optional zusätzlich Anmeldung am WLAN
+
+## Schaltplan
+
+![Schaltplan](docs/schaltplan.png)
+
+[Als PDF](docs/schaltplan.pdf), Quelle: `docs/schaltplan.py` (Python mit `schemdraw`).
+
+| GPIO | Funktion |
+|---|---|
+| 4 | Signaleingang (hinter Q1) |
+| 5 | Signalausgang (treibt Q2) |
+| 6 | Stufenschalter, Wertigkeit 1 |
+| 7 | Stufenschalter, Wertigkeit 2 |
+
+| Stellung | GPIO6 | GPIO7 | Voreinstellung |
+|---|---|---|---|
+| 1 | offen | offen | 2,408 (510 mm) |
+| 2 | GND | offen | 2,597 (550 mm) |
+| 3 | offen | GND | 2,730 (578 mm) |
+| 4 | GND | GND | 2,796 (592 mm) |
+
+Die Voreinstellungen gelten für einen Tacho mit 16676 Impulsen/km und ein bestimmtes Fahrzeug.
+Für andere Fahrzeuge im Webinterface anpassen.
+
+- **JP1** nur setzen, wenn der Geber einen Open-Collector-Ausgang hat und ohne Tacho-Pull-up kein Signal liefert.
+- **JP2** nur setzen, wenn der Tachoeingang keinen eigenen Pull-up hat.
+- Nur die Leitung zum Tacho auftrennen. Steuergeräte sollen weiter das Originalsignal bekommen.
+
+## Bauen und Flashen
+
+In VS Code mit der Erweiterung **PlatformIO** (oder **pioarduino**) den Ordner öffnen, oder:
+
+```
+pio run -t upload      # erstes Mal per USB
+pio device monitor
+```
+
+Verwendet wird der Arduino-ESP32-Core 3.x aus
+[pioarduino](https://github.com/pioarduino/platform-espressif32). Voreingestellt ist
+`esp32-c3-devkitm-1` mit USB-CDC (passt auch zum ESP32-C3 SuperMini).
+
+Weitere Updates gehen im Webinterface unter **Firmware** mit
+`.pio/build/esp32c3/firmware.bin`. Nur im Stand aktualisieren.
+
+## Bedienung
+
+1. Mit dem WLAN `SpeedoCal-XXXX` verbinden, Passwort `speedocal`.
+2. `http://192.168.4.1` oder `http://speedocal.local` öffnen.
+3. Unter **Einstellungen** die vier Faktoren eintragen und das Access-Point-Passwort ändern.
+
+Ist ein WLAN eingetragen und erreichbar, verbindet sich der ESP dorthin. Sonst öffnet er nach
+15 s wieder den Access Point.
+
+**Abgleich per GPS:** neuer Faktor = alter Faktor × GPS-Tempo / Tachoanzeige.
+
+## Arbeitsweise
+
+Jeder Eingangspuls bringt Guthaben in Höhe des Faktors, jeder Ausgangspuls verbraucht es. Die
+Ausgabefrequenz folgt der gemessenen Periode und wird gleitend langsamer, wenn der nächste Puls
+ausbleibt. Nach 2 s ohne Puls gilt das Fahrzeug als stehend. Pulse mit weniger als 1 ms Abstand
+werden als Störung verworfen. Der Kern steht in `include/pulskonto.h`.
+
+```
+g++ -Wall -Wextra -Iinclude test/test_pulskonto.cpp -o /tmp/t && /tmp/t
+```
+
+Während Einstellungen gespeichert werden oder ein Update läuft, kann der Ausgang kurz stocken.
+
+## Rechtliches
+
+Meist zählt auch der Kilometerzähler mit diesem Signal. Die Schaltung dient dazu, eine Abweichung
+zu **korrigieren**. Das Verfälschen des Kilometerstands ist in Deutschland strafbar (§ 22b StVG),
+und der Tacho darf nicht weniger als die tatsächliche Geschwindigkeit anzeigen. Ob der Umbau im
+Straßenverkehr eine Abnahme braucht, mit einer Prüfstelle klären. Nutzung auf eigene
+Verantwortung, ohne jede Gewährleistung.
+
+## Lizenz
+
+GPL 3.0 oder neuer, siehe [LICENSE](LICENSE).
