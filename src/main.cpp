@@ -4,7 +4,7 @@
 #include "config.h"
 #include "net.h"
 #include "tachosignal.h"
-#include "update.h"
+#include "ota.h"
 #include "version.h"
 
 void setup() {

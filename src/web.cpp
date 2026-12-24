@@ -7,7 +7,7 @@
 #include "config.h"
 #include "net.h"
 #include "tachosignal.h"
-#include "update.h"
+#include "ota.h"
 #include "version.h"
 
 static WebServer server(80);

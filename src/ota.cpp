@@ -10,7 +10,7 @@
 #include <time.h>
 #include "config.h"
 #include "tachosignal.h"
-#include "update.h"
+#include "ota.h"
 #include "version.h"
 #include "versioncmp.h"
 
