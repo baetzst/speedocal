@@ -35,11 +35,16 @@ Fahrzeug ist sie noch nicht erprobt.
 | 3 | offen | GND | 2,730 (578 mm) |
 | 4 | GND | GND | 2,796 (592 mm) |
 
+Beim Umstecken von einem vorhandenen Schalter: TachoSTG V1.2 (STM32) S2 an GPIO6 und S1 an GPIO7,
+Frequenzwandler V2.1 (Nano) D8 an GPIO6 und D9 an GPIO7.
+
 Die Voreinstellungen gelten für einen Tacho mit 16676 Impulsen/km und ein bestimmtes Fahrzeug.
 Für andere Fahrzeuge im Webinterface anpassen.
 
-- **JP1** nur setzen, wenn der Geber einen Open-Collector-Ausgang hat und ohne Tacho-Pull-up kein Signal liefert.
-- **JP2** nur setzen, wenn der Tachoeingang keinen eigenen Pull-up hat.
+- **Geber** dreiadrig an J2 (Versorgung, Signal, GND).
+- **JP1** wählt Geber-Versorgung und Pull-up: 1-2 = 5 V (Standard), 2-3 = 12 V. Nie beide Brücken setzen.
+- **JP2** bleibt normalerweise offen; nur setzen, wenn der Tachoeingang keinen eigenen Pull-up hat.
+- **Ausgang:** Open Collector mit ca. 14 mA Strombegrenzung, verträgt einen Kurzschluss nach 12 V.
 - Nur die Leitung zum Tacho auftrennen. Steuergeräte sollen weiter das Originalsignal bekommen.
 
 ## Bauen und Flashen

@@ -46,27 +46,41 @@ with schemdraw.Drawing(show=False) as d:
     wire((16,-1.1),(16,-2.5)); gnd((16,-2.5))
     wire((18,y),(19.5,y)); dot((19,y))
     part(e.Capacitor, 19, y, 'C3\n10 µF')
+    text((19,0.55), '5V_U1', 11, color='firebrick')
     two(e.Schottky, (19.5,y), (22.5,y), 'D6  SS14')
     port((22.5,y), '5V_ESP → U2 Pin 5V', left=False)
     port((0,-2), 'J1.2  GND (Kl. 31)'); wire((0,-2),(1.5,-2)); gnd((1.5,-2))
 
     # ---------- 2 Eingang ----------
-    y=-8.3
-    text((-3,-3.6), '2  Eingang: 12-V-Rechteck vom Geber', 14, 'left')
-    port((0,y), 'J2  Tachosignal IN')
+    y=-10.5
+    text((-3,-3.6), '2  Geber (3-adrig) und Eingang', 14, 'left')
+    # Versorgungswahl
+    yv=y+4.0
+    text((8.0,yv+2.3), '5V_U1', 11, color='firebrick')
+    wire((8.0,yv+1.9),(8.0,yv+1.5))
+    two(e.Switch, (8.0,yv+1.5), (8.0,yv))
+    text((8.6,yv+0.9), 'JP1  1-2: 5 V (Standard)', 11, 'left')
+    two(e.Switch, (8.0,yv), (11.0,yv))
+    text((9.6,yv-0.6), 'JP1  2-3: 12 V', 11)
+    wire((11.0,yv),(11.5,yv)); text((12.4,yv), '+12V_P', 11, color='firebrick')
+    dot((8.0,yv))
+    two(e.Fuse, (4.5,yv), (8.0,yv), 'F2  PTC 100 mA')
+    wire((0,yv),(4.5,yv)); port((0,yv), 'J2.1  Geber +')
+    port((0,y), 'J2.2  Geber Signal')
+    port((0,y-3.3), 'J2.3  Geber GND'); wire((0,y-3.3),(0.6,y-3.3)); gnd((0.6,y-3.3))
     wire((0,y),(4.5,y)); dot((2,y)); dot((4.5,y))
     part(e.Zener, 2, y, 'D3\nSMAJ33CA', reverse=True)
-    two(e.Resistor, (4.5,y+2.3), (4.5,y), 'R8  2k2', loc='bottom')
-    two(e.Switch, (4.5,y+3.5), (4.5,y+2.3), 'JP1', loc='bottom')
-    text((4.5,y+3.85), '+12V_P', 11, color='firebrick')
+    # Pull-up vom gewaehlten Geber-Versorgungsnetz
+    wire((8.0,yv),(8.0,yv-0.8),(4.5,yv-0.8))
+    two(e.Resistor, (4.5,yv-0.8), (4.5,y), 'R8  4k7', loc='bottom')
     two(e.Resistor, (4.5,y), (8,y), 'R1  22k')
     wire((8,y),(14,y))
     for x in (8,10,12): dot((x,y))
-    part(e.Resistor, 8, y, 'R2\n4k7')
+    part(e.Resistor, 8, y, 'R2\n10k')
     d.add(e.Diode().at((10,y-2.5)).to((10,y))); gnd((10,y-2.5)); text((10.45,y-1.25),'D4\n1N4148',10,'left')
     part(e.Capacitor, 12, y, 'C4\n1 nF')
     q1 = e.BjtNpn(circle=True).right().at((14,y)).anchor('base'); d.add(q1)
-    text((q1.emitter[0]+0.3, y), 'Q1\nBC846', 10, 'left')
+    text((q1.emitter[0]+0.5, y), 'Q1\nBC846', 10, 'left')
     wire(q1.emitter, (q1.emitter[0], y-2.5)); gnd((q1.emitter[0], y-2.5))
     c=q1.collector; n=(c[0], y+1.4)
     wire(c,n); dot(n)
@@ -75,40 +89,48 @@ with schemdraw.Drawing(show=False) as d:
     wire(n,(18,n[1])); port((18,n[1]), 'GPIO4 (U2)', left=False)
 
     # ---------- 3 Ausgang ----------
-    y=-18
-    text((-3,-13.2), '3  Ausgang: 12-V-Rechteck zum Tacho', 14, 'left')
+    y=-20.5
+    text((-3,-15.6), '3  Ausgang: Open Collector mit Strombegrenzung (ca. 14 mA)', 14, 'left')
     port((0,y), 'GPIO5 (U2)')
-    two(e.Resistor, (0,y), (3.5,y), 'R4  100 Ω')
-    wire((3.5,y),(6,y)); dot((4.5,y))
-    part(e.Resistor, 4.5, y, 'R5\n100k')
-    q2 = e.NFet().right().at((6,y)).anchor('gate').reverse(); d.add(q2)
-    dr, so = q2.drain, q2.source
-    if dr[1] < so[1]: dr, so = so, dr
-    text((so[0]+0.4, y), 'Q2\n2N7002', 10, 'left')
-    wire(so,(so[0],y-2.5)); gnd((so[0],y-2.5))
-    yo = y+1.8
-    wire(dr,(dr[0],yo))
-    two(e.Resistor, (dr[0],yo), (12,yo), 'R6  100 Ω', loc='bottom')
-    wire((12,yo),(18,yo)); dot((13,yo)); dot((15.5,yo))
-    two(e.Resistor, (13,yo+2.2), (13,yo), 'R7  4k7', loc='bottom')
-    two(e.Switch, (13,yo+3.4), (13,yo+2.2), 'JP2', loc='bottom')
-    text((13,yo+3.75), '+12V_P', 11, color='firebrick')
+    wire((0,y),(1.5,y)); dot((1.5,y))
+    part(e.Resistor, 1.5, y, 'R5\n100k')
+    two(e.Resistor, (1.5,y), (5,y), 'R4  4k7')
+    wire((5,y),(9,y))
+    q2 = e.BjtNpn(circle=True).right().at((9,y)).anchor('base'); d.add(q2)
+    ex, ey = q2.emitter
+    text((ex+0.6, y), 'Q2\nBC846', 10, 'left')
+    ym = ey-1.0
+    wire((ex,ey),(ex,ym)); dot((ex,ym))
+    two(e.Resistor, (ex,ym), (ex,ym-2.5), 'R6  47 Ω', loc='bottom'); gnd((ex,ym-2.5))
+    q3 = e.BjtNpn(circle=True).left().flip().at((8.4,ym)).anchor('base'); d.add(q3)
+    wire((8.4,ym),(ex,ym))
+    c3, e3 = q3.collector, q3.emitter
+    wire(c3,(c3[0],y)); dot((c3[0],y))
+    wire(e3,(e3[0],ym-2.5)); gnd((e3[0],ym-2.5))
+    text((e3[0]-1.0, ym), 'Q3\nBC846', 10, 'right')
+    yo = y+2.2
+    wire(q2.collector,(ex,yo),(18,yo)); dot((13,yo)); dot((15.5,yo))
+    two(e.Resistor, (13,yo+2.0), (13,yo), 'R7  4k7', loc='bottom')
+    two(e.Switch, (13,yo+3.0), (13,yo+2.0), 'JP2 (normal offen)', loc='bottom')
+    text((13,yo+3.35), '+12V_P', 11, color='firebrick')
     part(e.Zener, 15.5, yo, 'D5\nSMAJ33CA', reverse=True)
     port((18,yo), 'J3  Tachosignal OUT\n(zum Kombiinstrument)', left=False)
 
     # ---------- 4 Stufenschalter ----------
-    text((-3,-23.0), '4  Stufenschalter (4 Stellungen, binär codiert, schaltet nach GND)', 14, 'left')
-    for gpio, sw, r, c, y in (('GPIO6 (U2)', 'S1a  Wert 1', 'R9  1k', 'C5\n100 nF', -25.0),
-                              ('GPIO7 (U2)', 'S1b  Wert 2', 'R10  1k', 'C6\n100 nF', -29.0)):
+    text((-3,-27.6), '4  Stufenschalter (4 Stellungen, binär codiert, schaltet nach GND)', 14, 'left')
+    for gpio, sw, r, rp, c, y in (('GPIO6 (U2)', 'S1a  Wert 1', 'R9  470 Ω', 'R11  4k7', 'C5\n100 nF', -31.3),
+                                  ('GPIO7 (U2)', 'S1b  Wert 2', 'R10  470 Ω', 'R12  4k7', 'C6\n100 nF', -36.8)):
         port((0,y), sw)
-        two(e.Resistor, (0,y), (4,y), r)
-        wire((4,y),(9,y)); dot((5.5,y))
-        part(e.Capacitor, 5.5, y, c)
-        port((9,y), gpio, left=False)
-    text((11,-26.6), 'Schalter-Gemeinsamer an GND.\nInterne Pull-ups des ESP32 sind aktiv.', 11, 'left')
+        two(e.Resistor, (0,y), (4,y), r, loc='bottom')
+        wire((4,y),(10,y)); dot((5.5,y)); dot((8,y))
+        two(e.Resistor, (5.5,y+2.2), (5.5,y), rp, loc='bottom')
+        text((5.5,y+2.55), '3V3 (von U2)', 11, color='firebrick')
+        part(e.Capacitor, 8, y, c)
+        port((10,y), gpio, left=False)
+    text((12,-32.8), 'Schalter-Gemeinsamer an GND.', 11, 'left')
 
-    text((-3,-33.0), 'U2 = ESP32-C3-Modul: 5V ← D6, GND = Fahrzeugmasse, GPIO4 = Eingang, GPIO5 = Ausgang, GPIO6/7 = Schalter.\n'
-                     'Gleiche Netznamen (+12V_P, 3V3, GPIOx) sind miteinander verbunden.\n'
-                     'JP1 nur setzen, wenn der Geber ein Open-Collector-Ausgang ist. JP2 nur, wenn der Tacho keinen eigenen Pull-up hat.', 11, 'left')
+    text((-3,-40.8), 'U2 = ESP32-C3-Modul: 5V ← D6, GND = Fahrzeugmasse, GPIO4 = Eingang, GPIO5 = Ausgang, GPIO6/7 = Schalter.\n'
+                     'Gleiche Netznamen (+12V_P, 5V_U1, 3V3, GPIOx) sind miteinander verbunden.\n'
+                     'JP1: nur EINE Brücke setzen (1-2 oder 2-3), nie beide. JP2 nur, wenn der Tacho keinen eigenen Pull-up hat.', 11, 'left')
     d.save('schaltplan.png', dpi=140, transparent=False)
     d.save('schaltplan.pdf', transparent=False)
