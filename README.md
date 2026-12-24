@@ -67,6 +67,17 @@ Weitere Updates gehen im Webinterface unter **Firmware** mit
 Ist ein WLAN eingetragen und erreichbar, verbindet sich der ESP dorthin. Sonst öffnet er nach
 15 s wieder den Access Point.
 
+### Faktor berechnen
+
+Unter **Einstellungen** K-Zahl des Tachos (Impulse/km), Endübersetzung, Impulse je
+Kardanwellen-Umdrehung und je Stellung den Abrollumfang eintragen. Der berechnete Faktor wird
+sofort angezeigt und mit **Berechnete Faktoren übernehmen** in die Felder kopiert, danach
+**Speichern**.
+
+Faktor = K-Zahl × Abrollumfang [m] / (1000 × Endübersetzung × Impulse)
+
+Beispiel: 16676 × 1,6014 / (1000 × 5,28 × 2,1) = 2,408
+
 **Abgleich per GPS:** neuer Faktor = alter Faktor × GPS-Tempo / Tachoanzeige.
 
 ## Arbeitsweise

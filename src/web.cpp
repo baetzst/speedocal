@@ -204,6 +204,32 @@ static void handleStatusPage() {
 }
 
 // ---------------------------------------------------------------- Einstellungen
+// Faktorrechner: rechnet beim Tippen mit, uebernommen wird nur auf Knopfdruck
+static const char CALC_JS[] PROGMEM = R"JS(<script>
+(function(){
+  function el(n){return document.getElementsByName(n)[0]}
+  function num(n){return parseFloat(el(n).value)}
+  function calc(){
+    for(var i=0;i<4;i++){
+      var f=num('wegzahl')*num('u'+i)/(1000*num('achse')*num('impulse'));
+      var out=document.getElementById('c'+i),ok=f>=0.2&&f<=5;
+      out.textContent=isFinite(f)&&f>0?f.toFixed(3).replace('.',',')+(ok?'':' (außerhalb 0,2 bis 5)'):'-';
+      out.setAttribute('data-v',ok?f.toFixed(3):'');
+    }
+  }
+  document.addEventListener('input',calc);
+  document.getElementById('apply').onclick=function(){
+    var n=0;
+    for(var i=0;i<4;i++){
+      var v=document.getElementById('c'+i).getAttribute('data-v');
+      if(v){el('f'+i).value=v;n++}
+    }
+    document.getElementById('hint').textContent=n+' von 4 übernommen, noch nicht gespeichert';
+  };
+  calc();
+})();
+</script>)JS";
+
 static void handleSettings() {
   if (!authorized()) return;
   int active = signalStatus().position;
@@ -212,21 +238,35 @@ static void handleSettings() {
   if (server.hasArg("ok")) p += "<div class=\"alert ok\">Gespeichert.</div>";
 
   p += "<form method=\"post\" action=\"/factors\">";
+  cardOpen(p, "Faktor berechnen");
+  rowInput(p, "K-Zahl Tacho (Impulse/km)", "name=\"wegzahl\" type=\"number\" min=\"0\" max=\"100000\" value=\"" + String(config.wegzahl) + "\"");
+  rowInput(p, "End&uuml;bersetzung", "name=\"achse\" type=\"number\" step=\"any\" min=\"0\" max=\"20\" value=\"" + String(config.achse, 3) + "\"");
+  rowInput(p, "Impulse je Kardanwellen-Umdrehung", "name=\"impulse\" type=\"number\" step=\"any\" min=\"0\" max=\"100\" value=\"" + String(config.impulse, 3) + "\"");
+  p += "<p><small>Der Abrollumfang wird je Stellung unten eingetragen. "
+       "Faktor = K-Zahl &times; Abrollumfang / (1000 &times; End&uuml;bersetzung &times; Impulse). "
+       "Die K-Zahl dient auch der km/h-Anzeige im Status.</small></p>"
+       "<button type=\"button\" class=\"btn g\" id=\"apply\">Berechnete Faktoren &uuml;bernehmen</button> <small id=\"hint\"></small>";
+  cardClose(p);
+
   cardOpen(p, "Faktoren je Schalterstellung");
   for (int i = 0; i < POSITIONS; i++) {
     p += String("<p><b>Stellung ") + (i + 1) + "</b> <small>GPIO6 " + ((i & 1) ? "zu" : "offen") + ", GPIO7 " +
          ((i & 2) ? "zu" : "offen") + (i == active ? " &ndash; <b>aktiv</b>" : "") + "</small></p>";
     rowInput(p, "Bezeichnung", String("name=\"n") + i + "\" maxlength=\"24\" value=\"" + esc(config.name[i]) + "\"");
-    rowInput(p, "Faktor", String("name=\"f") + i + "\" type=\"number\" step=\"0.001\" min=\"0.2\" max=\"5\" required value=\"" +
-                              String(config.faktor[i] / 1000.0f, 3) + "\"");
+    rowInput(p, "Abrollumfang (m)", String("name=\"u") + i + "\" type=\"number\" step=\"any\" min=\"0\" max=\"10\" value=\"" +
+                                        String(config.umfang[i], 4) + "\"");
+    rowOpen(p, "Faktor");
+    p += String("<input name=\"f") + i + "\" type=\"number\" step=\"0.001\" min=\"0.2\" max=\"5\" required value=\"" +
+         String(config.faktor[i] / 1000.0f, 3) + "\"><small>berechnet: <span id=\"c" + i + "\">-</span></small>";
+    rowClose(p);
   }
-  p += "<p><small>Ausgangsfrequenz = Eingangsfrequenz &times; Faktor. Abgleich nach GPS: "
-       "neuer Faktor = alter Faktor &times; GPS-Tempo / Tachoanzeige.</small></p>";
-  rowInput(p, "Wegzahl Tacho", "name=\"wegzahl\" type=\"number\" min=\"0\" max=\"100000\" value=\"" + String(config.wegzahl) + "\"");
-  p += "<p><small>Impulse/km des Tachos, nur f&uuml;r die km/h-Anzeige im Status (0 = aus). &Auml;nderungen gelten sofort.</small></p>"
-       "<button class=\"btn w\">Faktoren speichern</button>";
+  p += "<p><small>Ausgangsfrequenz = Eingangsfrequenz &times; Faktor. Feinabgleich nach GPS: "
+       "neuer Faktor = alter Faktor &times; GPS-Tempo / Tachoanzeige. Gespeichert wird immer der Wert im Feld "
+       "&bdquo;Faktor&ldquo;; &Auml;nderungen gelten sofort.</small></p>"
+       "<button class=\"btn w\">Speichern</button>";
   cardClose(p);
   p += "</form>";
+  p += FPSTR(CALC_JS);
 
   p += "<form method=\"post\" action=\"/network\">";
   cardOpen(p, "Netzwerk und Zugriff");
@@ -261,6 +301,16 @@ static void handleFactors() {
     if (f >= FAKTOR_MIN && f <= FAKTOR_MAX) config.faktor[i] = f;
     if (server.hasArg(String("n") + i)) config.name[i] = server.arg(String("n") + i).substring(0, 24);
   }
+  // Eingaben des Rechners; leere oder unsinnige Werte lassen den alten Wert stehen
+  auto readFloat = [](const String &key, float &target, float max) {
+    String v = server.arg(key);
+    v.replace(',', '.');
+    float x = v.toFloat();
+    if (x > 0 && x <= max) target = x;
+  };
+  for (int i = 0; i < POSITIONS; i++) readFloat(String("u") + i, config.umfang[i], 10);
+  readFloat("achse", config.achse, 20);
+  readFloat("impulse", config.impulse, 100);
   long w = server.arg("wegzahl").toInt();
   if (w >= 0 && w <= 100000) config.wegzahl = w;
   saveConfig();
