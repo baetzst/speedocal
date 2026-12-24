@@ -12,7 +12,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install platformio
-      - run: g++ -Wall -Wextra -Iinclude test/test_pulskonto.cpp -o /tmp/t && /tmp/t
+      - run: |
+          for t in pulskonto versioncmp; do
+            g++ -Wall -Wextra -Iinclude test/test_$t.cpp -o /tmp/t_$t && /tmp/t_$t
+          done
       - run: pio run
       - uses: actions/upload-artifact@v4
         with:

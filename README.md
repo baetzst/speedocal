@@ -12,7 +12,7 @@ Fahrzeug ist sie noch nicht erprobt.
 - Faktor 0,2 bis 5,0, getrennt für 4 Schalterstellungen, im Webinterface einstellbar
 - Umschalten auch während der Fahrt
 - Kein Festhalten eines alten Tempos beim Anhalten, keine Altlasten beim Anfahren
-- Webinterface mit Status, Einstellungen und Firmware-Upload
+- Webinterface mit Status, Einstellungen und Firmware-Update (von GitHub oder per Datei)
 - Eigener Access Point, optional zusätzlich Anmeldung am WLAN
 
 ## Schaltplan
@@ -60,8 +60,19 @@ Verwendet wird der Arduino-ESP32-Core 3.x aus
 [pioarduino](https://github.com/pioarduino/platform-espressif32). Voreingestellt ist
 `esp32-c3-devkitm-1` mit USB-CDC (passt auch zum ESP32-C3 SuperMini).
 
-Weitere Updates gehen im Webinterface unter **Firmware** mit
-`.pio/build/esp32c3/firmware.bin`. Nur im Stand aktualisieren.
+### Updates
+
+Im Webinterface unter **Firmware**, nur im Stand:
+
+- **Von GitHub:** Ist der ESP in einem WLAN mit Internet, prüft er eine Minute nach dem Verbinden
+  und danach täglich auf neue Releases ("Jetzt prüfen" sofort). **Installieren** lädt die Datei
+  und startet neu; solange ein Tachosignal ankommt, wird nicht installiert. Testversionen (beta)
+  sind abwählbar. Die Verbindung ist verschlüsselt, das Zertifikat wird geprüft.
+- **Per Datei:** `.pio/build/esp32c3/firmware.bin` hochladen, geht auch ohne Internet.
+
+Releases entstehen, wenn ein Tag `vX.Y.Z` oder `vX.Y.Z-betaN` gepusht wird (passend zu
+`FW_VERSION` in `include/version.h`). Die Beschreibung kommt aus `release-notes/<tag>.md`, sonst
+aus den Commits. Die Versionsdatei `latest.json` liegt im Branch `updates`.
 
 ## Bedienung
 

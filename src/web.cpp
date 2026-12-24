@@ -7,6 +7,7 @@
 #include "config.h"
 #include "net.h"
 #include "tachosignal.h"
+#include "update.h"
 #include "version.h"
 
 static WebServer server(80);
@@ -67,7 +68,7 @@ static void head(String &p, const char *tab) {
        "<div class=\"wrap\"><nav><h1>SpeedoCal</h1>";
   navLink(p, "/", "Status", tab);
   navLink(p, "/settings", "Einstellungen", tab);
-  navLink(p, "/firmware", "Firmware", tab);
+  navLink(p, "/firmware", updateAvailable() ? "Firmware \xE2\x97\x8F" : "Firmware", tab);
   p += "</nav>";
 }
 
@@ -337,8 +338,46 @@ static void handleFirmware() {
   if (!authorized()) return;
   String p;
   head(p, "/firmware");
-  cardOpen(p, "Firmware-Update");
+  cardOpen(p, "Update von GitHub");
   rowRO(p, "Installierte Version", FW_VERSION);
+  rowRO(p, "Neueste Version", "", "u_latest");
+  rowOpen(p, "");
+  p += String("<label><input type=\"checkbox\" id=\"u_beta\"") + (config.betaUpdates ? " checked" : "") + ">auch Testversionen (beta) anbieten</label>";
+  rowClose(p);
+  p += "<div id=\"u_msg\"></div>"
+       "<div id=\"u_pb\" class=\"bar\" style=\"display:none;margin-bottom:1rem\"><i id=\"u_pi\" style=\"width:0\"></i><span id=\"u_pt\"></span></div>"
+       "<button class=\"btn g\" id=\"u_check\">Jetzt pr&uuml;fen</button>"
+       "<button class=\"btn\" id=\"u_go\" style=\"display:none\">Installieren</button>"
+       "<p><small>Braucht ein WLAN mit Internet (z. B. zu Hause oder Handy-Hotspot). Nur im Stand installieren.</small></p>";
+  cardClose(p);
+  p += R"JS(<script>
+var U=function(i){return document.getElementById(i)};
+function umsg(k,t){U('u_msg').innerHTML='<div class="alert '+k+'">'+t+'</div>'}
+function ustate(){
+  fetch('/update.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+    U('u_latest').value=d.latest||'-';
+    U('u_go').style.display='none';U('u_check').disabled=d.state!=0;
+    U('u_pb').style.display=d.state==2?'block':'none';
+    if(d.state==1){umsg('wa','Pr\u00fcfe bei GitHub \u2026')}
+    else if(d.state==2){U('u_pi').style.width=d.progress+'%';U('u_pt').textContent=d.progress+'%';umsg('wa','Lade und installiere die neue Firmware, bitte nicht ausschalten \u2026')}
+    else if(d.error){umsg('er',d.error)}
+    else if(d.checked&&d.available){umsg('wa','Neue Version '+d.latest+' verf\u00fcgbar.'+(d.page?' <a href="'+d.page+'" target="_blank" rel="noopener">Release-Seite</a>':''));U('u_go').style.display='inline-block'}
+    else if(d.checked){umsg('ok','Die Firmware ist aktuell.')}
+    else{umsg('wa','Noch keine Pr\u00fcfung.')}
+    if(d.state!=0)setTimeout(ustate,1000);
+  }).catch(function(){
+    // beim Installieren startet der ESP neu
+    umsg('wa','Neustart \u2026');
+    setTimeout(function w(){fetch('/',{cache:'no-store'}).then(function(){location.href='/'}).catch(function(){setTimeout(w,2000)})},6000);
+  });
+}
+function ucheck(){fetch('/update/check',{method:'POST'}).then(function(){setTimeout(ustate,300)})}
+U('u_check').onclick=ucheck;
+U('u_go').onclick=function(){if(confirm('Firmware jetzt installieren? Das Ger\u00e4t startet danach neu.'))fetch('/update/install',{method:'POST'}).then(function(){setTimeout(ustate,500)})};
+U('u_beta').onchange=function(){fetch('/update/beta?on='+(U('u_beta').checked?1:0),{method:'POST'}).then(ucheck)};
+ucheck();
+</script>)JS";
+  cardOpen(p, "Firmware-Datei hochladen");
   p += "<p><small>Datei <code>.pio/build/esp32c3/firmware.bin</code> hochladen. Nur im Stand aktualisieren.</small></p>"
        "<form method=\"post\" action=\"/update\" enctype=\"multipart/form-data\">"
        "<p><input type=\"file\" name=\"fw\" accept=\".bin\" required></p>"
@@ -383,6 +422,27 @@ void webBegin() {
   server.on("/network", HTTP_POST, handleNetwork);
   server.on("/firmware", HTTP_GET, handleFirmware);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpload);
+  server.on("/update.json", HTTP_GET, []() {
+    if (!authorized()) return;
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", updateJson());
+  });
+  server.on("/update/check", HTTP_POST, []() {
+    if (!allowPost()) return;
+    updateCheckNow();
+    server.send(204);
+  });
+  server.on("/update/install", HTTP_POST, []() {
+    if (!allowPost()) return;
+    updateInstall();
+    server.send(204);
+  });
+  server.on("/update/beta", HTTP_POST, []() {
+    if (!allowPost()) return;
+    config.betaUpdates = server.arg("on") == "1";
+    saveConfig();
+    server.send(204);
+  });
   server.on("/reboot", HTTP_POST, []() {
     if (!allowPost()) return;
     messagePage("/settings", "ok", "Neustart &hellip;");

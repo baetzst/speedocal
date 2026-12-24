@@ -4,6 +4,7 @@
 #include "config.h"
 #include "net.h"
 #include "tachosignal.h"
+#include "update.h"
 #include "version.h"
 
 void setup() {
@@ -12,6 +13,7 @@ void setup() {
   signalBegin();  // zuerst: der Tacho soll sofort laufen, unabhaengig vom WLAN
   Serial.println("SpeedoCal " FW_VERSION);
   networkBegin();
+  updateBegin();
   webBegin();
 }
 
@@ -19,5 +21,6 @@ void loop() {
   signalLoop();
   networkLoop();
   webLoop();
+  updateLoop();
   delay(2);
 }

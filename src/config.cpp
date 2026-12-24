@@ -21,6 +21,7 @@ void loadConfig() {
   config.wifiPass = prefs.getString("wifipass", "");
   config.apPass   = prefs.getString("appass", def.apPass);
   config.webPass  = prefs.getString("webpass", "");
+  config.betaUpdates = prefs.getBool("beta", def.betaUpdates);
   prefs.end();
 }
 
@@ -39,6 +40,7 @@ void saveConfig() {
   prefs.putString("wifipass", config.wifiPass);
   prefs.putString("appass", config.apPass);
   prefs.putString("webpass", config.webPass);
+  prefs.putBool("beta", config.betaUpdates);
   prefs.end();
 }
 

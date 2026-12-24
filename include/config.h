@@ -18,6 +18,7 @@ struct Config {
   String wifiPass;
   String apPass = "speedocal";  // WPA2-Passwort des Access Points (mind. 8 Zeichen)
   String webPass;               // leer = kein Login
+  bool betaUpdates = true;      // auch Testversionen anbieten (solange es nur Betas gibt)
 };
 
 extern Config config;
