@@ -16,5 +16,10 @@ int main() {
   assert(cmp("1.0.0", "0.9.9") > 0);
   assert(cmp("v0.3.0", "0.3.0") == 0);
   assert(cmp("0.10.0", "0.9.0") > 0);           // numerisch, nicht als Text
+  // Zaehlweise ab 0.1.1-beta: letzte Stelle immer hoch, Betas mit "-beta"
+  assert(cmp("0.1.1-beta", "0.1.0-beta8") > 0);
+  assert(cmp("0.1.2", "0.1.1-beta") > 0);
+  assert(cmp("0.1.3-beta", "0.1.2") > 0);
+  assert(cmp("0.1.4-beta", "0.1.3-beta") > 0);
   puts("OK");
 }

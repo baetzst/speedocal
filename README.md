@@ -75,9 +75,10 @@ Im Webinterface unter **Firmware**, nur im Stand:
   sind abwählbar. Die Verbindung ist verschlüsselt, das Zertifikat wird geprüft.
 - **Per Datei:** `.pio/build/esp32c3/firmware.bin` hochladen, geht auch ohne Internet.
 
-Releases entstehen, wenn ein Tag `vX.Y.Z` oder `vX.Y.Z-betaN` gepusht wird (passend zu
-`FW_VERSION` in `include/version.h`). Die Beschreibung kommt aus `release-notes/<tag>.md`, sonst
-aus den Commits. Die Versionsdatei `latest.json` liegt im Branch `updates`.
+Releases entstehen, wenn ein Tag gepusht wird, der zu `FW_VERSION` in `include/version.h` passt
+(mit oder ohne `v` davor). Gezählt wird immer die letzte Stelle um 1 hoch; Testversionen
+bekommen zusätzlich `-beta` (z. B. `0.1.1-beta`, `0.1.2`, `0.1.3-beta`). Die Beschreibung kommt
+aus `release-notes/v<Version>.md`, sonst aus den Commits. Die Versionsdatei `latest.json` liegt im Branch `updates`.
 
 ## Bedienung
 
