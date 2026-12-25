@@ -17,6 +17,8 @@ void loadConfig() {
   config.achse    = prefs.getFloat("achse", def.achse);
   config.impulse  = prefs.getFloat("impulse", def.impulse);
   config.wegzahl  = prefs.getUInt("wegzahl", def.wegzahl);
+  uint32_t strecke = prefs.getUInt("strecke", def.strecke);
+  config.strecke  = (strecke >= STRECKE_MIN && strecke <= STRECKE_MAX) ? strecke : def.strecke;
   config.ssid     = prefs.getString("ssid", "");
   config.wifiPass = prefs.getString("wifipass", "");
   config.apPass   = prefs.getString("appass", def.apPass);
@@ -36,6 +38,7 @@ void saveConfig() {
   prefs.putFloat("achse", config.achse);
   prefs.putFloat("impulse", config.impulse);
   prefs.putUInt("wegzahl", config.wegzahl);
+  prefs.putUInt("strecke", config.strecke);
   prefs.putString("ssid", config.ssid);
   prefs.putString("wifipass", config.wifiPass);
   prefs.putString("appass", config.apPass);

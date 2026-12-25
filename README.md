@@ -11,6 +11,7 @@ Fahrzeug ist sie noch nicht erprobt.
 
 - Faktor 0,1 bis 20, getrennt für 4 Schalterstellungen, im Webinterface einstellbar
 - Umschalten auch während der Fahrt
+- Kalibrierfahrt: Faktor durch Abfahren einer bekannten Strecke, per Taster oder Webinterface
 - Kein Festhalten eines alten Tempos beim Anhalten, keine Altlasten beim Anfahren
 - Webinterface mit Status, Einstellungen und Firmware-Update (von GitHub oder per Datei)
 - Eigener Access Point, optional zusätzlich Anmeldung am WLAN
@@ -27,6 +28,8 @@ Fahrzeug ist sie noch nicht erprobt.
 | 3 | Signalausgang (treibt T1) |
 | 6 | Stufenschalter, Wertigkeit 1 |
 | 5 | Stufenschalter, Wertigkeit 2 |
+| 1 | Taster CALIBRATE |
+| 8 | LED auf dem SuperMini |
 
 | Stellung | GPIO6 | GPIO5 | Voreinstellung |
 |---|---|---|---|
@@ -46,7 +49,7 @@ Für andere Fahrzeuge im Webinterface anpassen.
 - **Tacho** an TACHO (12 V über PTC F2, GND, Signal).
 - **Ausgang:** Open Collector mit ca. 14 mA Strombegrenzung und TVS D6. Die Platine hat keinen
   Pull-up am Ausgang, ihn muss der Tachoeingang mitbringen.
-- OLED-Anschluss und Taster CALIBRATE sind vorgesehen, die Firmware nutzt sie noch nicht.
+- Der OLED-Anschluss ist vorgesehen, die Firmware nutzt ihn noch nicht.
 - Nur die Leitung zum Tacho auftrennen. Steuergeräte sollen weiter das Originalsignal bekommen.
 
 ## Bauen und Flashen
@@ -95,6 +98,24 @@ sofort angezeigt und mit **Berechnete Faktoren übernehmen** in die Felder kopie
 Faktor = K-Zahl × Abrollumfang [m] / (1000 × Endübersetzung × Impulse)
 
 Beispiel: 16676 × 1,6014 / (1000 × 5,28 × 2,1) = 2,408
+
+### Kalibrierfahrt
+
+Eine genau bekannte Strecke abfahren (z. B. zwischen Kilometerschildern), je länger, desto genauer.
+Voraussetzung ist die K-Zahl des Tachos unter **Einstellungen**.
+
+1. Gewünschte Schalterstellung wählen.
+2. Unter **Status → Kalibrierfahrt** die Strecke in Metern eintragen (Voreinstellung 500) und
+   **Strecke speichern**, falls nur mit dem Taster gearbeitet wird.
+3. Am Anfang der Strecke den Taster CALIBRATE kurz drücken oder **Start**.
+4. Am Ende erneut kurz drücken oder **Ziel erreicht**.
+
+Faktor = K-Zahl × Strecke [m] / (1000 × gezählte Pulse). Er wird sofort für die beim Start aktive
+Stellung gespeichert. Taster 2 s halten bricht ab. Läufe mit weniger als 100 Pulsen oder einem
+Faktor außerhalb 0,1 bis 20 werden verworfen. Die LED blinkt während der Fahrt langsam, leuchtet
+nach Erfolg 2 s und flackert bei Abbruch oder Fehler.
+
+Nicht während der Fahrt am Webinterface bedienen; das ist Sache des Beifahrers.
 
 **Abgleich per GPS:** neuer Faktor = alter Faktor × GPS-Tempo / Tachoanzeige.
 

@@ -13,7 +13,7 @@ jobs:
           python-version: "3.12"
       - run: pip install platformio
       - run: |
-          for t in pulskonto versioncmp; do
+          for t in pulskonto versioncmp kalibrierung; do
             g++ -Wall -Wextra -Iinclude test/test_$t.cpp -o /tmp/t_$t && /tmp/t_$t
           done
       - run: pio run

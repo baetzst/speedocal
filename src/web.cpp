@@ -4,6 +4,7 @@
 #include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include "calib.h"
 #include "config.h"
 #include "net.h"
 #include "tachosignal.h"
@@ -172,6 +173,8 @@ static void handleStatusJson() {
   json += ",\"speed\":" + jsonString(speed);
   json += ",\"pin\":" + jsonString(String(s.pulseIn));
   json += ",\"pout\":" + jsonString(String(s.pulseOut));
+  json += ",\"cal\":" + jsonString(calibText());
+  json += ",\"calrun\":" + String(calibRunning() ? "true" : "false");
   json += ",\"up\":" + jsonString(uptime());
   json += ",\"heap\":" + jsonString(String(ESP.getFreeHeap()) + " B");
   json += ",\"net\":" + jsonString(networkStatus()) + "}";
@@ -192,6 +195,22 @@ static void handleStatusPage() {
   rowRO(p, "Pulse Eingang", "", "pin");
   rowRO(p, "Pulse Ausgang", "", "pout");
   cardClose(p);
+  cardOpen(p, "Kalibrierfahrt");
+  p += "<form method=\"post\" action=\"/calib\">";
+  rowInput(p, "Strecke (m)", "id=\"calm\" name=\"strecke\" type=\"number\" min=\"" + String(STRECKE_MIN) + "\" max=\"" +
+                                 String(STRECKE_MAX) + "\" required value=\"" + String(config.strecke) + "\"");
+  rowOpen(p, "Stand");
+  p += "<div id=\"cal\" style=\"margin-bottom:.5rem\">-</div>";
+  rowClose(p);
+  p += "<button class=\"btn g\" id=\"calsave\" name=\"do\" value=\"save\">Strecke speichern</button>"
+       "<button class=\"btn\" id=\"calgo\" name=\"do\" value=\"start\">Start</button>"
+       "<button class=\"btn\" id=\"calstop\" name=\"do\" value=\"stop\" formnovalidate style=\"display:none\">Ziel erreicht</button>"
+       "<button class=\"btn x\" id=\"calcancel\" name=\"do\" value=\"cancel\" formnovalidate style=\"display:none\">Abbrechen</button>"
+       "<p><small>Am Anfang der Strecke <b>Start</b>, am Ende <b>Ziel erreicht</b> (oder jeweils den Taster CALIBRATE "
+       "kurz dr&uuml;cken, lang = Abbruch). Der neue Faktor wird f&uuml;r die beim Start aktive Schalterstellung "
+       "gespeichert. Am besten aus dem Stand starten und im Stand beenden; nicht w&auml;hrend der Fahrt bedienen.</small></p>"
+       "</form>";
+  cardClose(p);
   cardOpen(p, "Ger&auml;t");
   rowRO(p, "Version", FW_VERSION);
   rowRO(p, "Uptime", "", "up");
@@ -199,7 +218,10 @@ static void handleStatusPage() {
   rowRO(p, "Netzwerk", "", "net");
   cardClose(p);
   p += "<script>function upd(){fetch('/status.json',{cache:'no-store'}).then(function(r){return r.json()})"
-       ".then(function(d){for(var k in d){var e=document.getElementById(k);if(e)e.value=d[k]}})"
+       ".then(function(d){for(var k in d){var e=document.getElementById(k);if(e){if(k=='cal')e.textContent=d[k];else e.value=d[k]}}"
+       "var r=d.calrun;['calgo','calsave'].forEach(function(i){document.getElementById(i).style.display=r?'none':''});"
+       "['calstop','calcancel'].forEach(function(i){document.getElementById(i).style.display=r?'':'none'});"
+       "document.getElementById('calm').disabled=r})"
        ".catch(function(){}).then(function(){setTimeout(upd,1000)})}upd();</script>";
   sendPage(p);
 }
@@ -319,6 +341,24 @@ static void handleFactors() {
   redirect("/settings?ok=1");
 }
 
+static void handleCalib() {
+  if (!allowPost()) return;
+  String action = server.arg("do");
+  if (action == "stop") {
+    calibStop();
+  } else if (action == "cancel") {
+    calibCancel();
+  } else if (!calibRunning()) {
+    long m = server.arg("strecke").toInt();
+    if (m >= (long)STRECKE_MIN && m <= (long)STRECKE_MAX && (uint32_t)m != config.strecke) {
+      config.strecke = m;
+      saveConfig();
+    }
+    if (action == "start") calibStart();
+  }
+  redirect("/");
+}
+
 static void handleNetwork() {
   if (!allowPost()) return;
   String ssid = server.arg("ssid");
@@ -420,6 +460,7 @@ void webBegin() {
   server.on("/settings", HTTP_GET, handleSettings);
   server.on("/factors", HTTP_POST, handleFactors);
   server.on("/network", HTTP_POST, handleNetwork);
+  server.on("/calib", HTTP_POST, handleCalib);
   server.on("/firmware", HTTP_GET, handleFirmware);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpload);
   server.on("/update.json", HTTP_GET, []() {
