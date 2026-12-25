@@ -6,4 +6,4 @@
 #define PIN_SIGNAL_OUT  3  // treibt T1 (R11), Ausgang invertiert
 #define PIN_SWITCH_A    6  // Stufenschalter, Wertigkeit 1 (gegen GND)
 #define PIN_SWITCH_B    5  // Stufenschalter, Wertigkeit 2 (gegen GND)
-// nicht genutzt: Taster GPIO1, OLED SDA GPIO21 / SCL GPIO20
+// nicht genutzt: Taster GPIO1, OLED SDA GPIO20 / SCL GPIO21
