@@ -251,7 +251,7 @@ static void handleSettings() {
 
   cardOpen(p, "Faktoren je Schalterstellung");
   for (int i = 0; i < POSITIONS; i++) {
-    p += String("<p><b>Stellung ") + (i + 1) + "</b> <small>GPIO6 " + ((i & 1) ? "zu" : "offen") + ", GPIO7 " +
+    p += String("<p><b>Stellung ") + (i + 1) + "</b> <small>GPIO6 " + ((i & 1) ? "zu" : "offen") + ", GPIO5 " +
          ((i & 2) ? "zu" : "offen") + (i == active ? " &ndash; <b>aktiv</b>" : "") + "</small></p>";
     rowInput(p, "Bezeichnung", String("name=\"n") + i + "\" maxlength=\"24\" value=\"" + esc(config.name[i]) + "\"");
     rowInput(p, "Abrollumfang (m)", String("name=\"u") + i + "\" type=\"number\" step=\"any\" min=\"0\" max=\"10\" value=\"" +

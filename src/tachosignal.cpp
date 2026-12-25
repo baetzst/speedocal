@@ -41,7 +41,7 @@ void signalApplyFactor() {
 void signalBegin() {
   pinMode(PIN_SIGNAL_OUT, OUTPUT);
   digitalWrite(PIN_SIGNAL_OUT, LOW);
-  pinMode(PIN_SIGNAL_IN, INPUT);  // Pull-up ist R3 auf der Platine
+  pinMode(PIN_SIGNAL_IN, INPUT);  // Pull-up und Zenerdiode sind auf der Platine
   pinMode(PIN_SWITCH_A, INPUT_PULLUP);
   pinMode(PIN_SWITCH_B, INPUT_PULLUP);
   delay(5);

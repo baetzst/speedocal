@@ -21,22 +21,25 @@ Fahrzeug ist sie noch nicht erprobt.
 
 [Als PDF](docs/schaltplan.pdf), Quelle: `docs/schaltplan.py` (Python mit `schemdraw`).
 
+Die Firmware ab 0.1.0-beta6 passt zur Platine "Frequenzwandler esp32" mit dieser Belegung
+(der Plan oben ist der ältere Entwurf mit anderen Pins):
+
 | GPIO | Funktion |
 |---|---|
-| 4 | Signaleingang (hinter Q1) |
-| 5 | Signalausgang (treibt Q2) |
+| 10 | Signaleingang |
+| 3 | Signalausgang (treibt T1) |
 | 6 | Stufenschalter, Wertigkeit 1 |
-| 7 | Stufenschalter, Wertigkeit 2 |
+| 5 | Stufenschalter, Wertigkeit 2 |
 
-| Stellung | GPIO6 | GPIO7 | Voreinstellung |
+| Stellung | GPIO6 | GPIO5 | Voreinstellung |
 |---|---|---|---|
 | 1 | offen | offen | 2,408 (510 mm) |
 | 2 | GND | offen | 2,597 (550 mm) |
 | 3 | offen | GND | 2,730 (578 mm) |
 | 4 | GND | GND | 2,796 (592 mm) |
 
-Beim Umstecken von einem vorhandenen Schalter: TachoSTG V1.2 (STM32) S2 an GPIO6 und S1 an GPIO7,
-Frequenzwandler V2.1 (Nano) D8 an GPIO6 und D9 an GPIO7.
+Beim Umstecken von einem vorhandenen Schalter: TachoSTG V1.2 (STM32) S2 an GPIO6 und S1 an GPIO5,
+Frequenzwandler V2.1 (Nano) D8 an GPIO6 und D9 an GPIO5.
 
 Die Voreinstellungen gelten für einen Tacho mit 16676 Impulsen/km und ein bestimmtes Fahrzeug.
 Für andere Fahrzeuge im Webinterface anpassen.
