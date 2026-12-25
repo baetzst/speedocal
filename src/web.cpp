@@ -168,7 +168,7 @@ static void handleStatusJson() {
   String json = "{\"pos\":" + jsonString(pos);
   json += ",\"fak\":" + jsonString(de(s.faktor / 1000.0f, 3));
   json += ",\"hzin\":" + jsonString(de(s.hzIn, 1) + " Hz");
-  json += ",\"hzout\":" + jsonString(de(s.hzOut, 1) + " Hz");
+  json += ",\"hzout\":" + jsonString(de(s.hzOutMess, 1) + " Hz (Soll " + de(s.hzOut, 1) + ")");
   json += ",\"speed\":" + jsonString(speed);
   json += ",\"pin\":" + jsonString(String(s.pulseIn));
   json += ",\"pout\":" + jsonString(String(s.pulseOut));
@@ -187,7 +187,7 @@ static void handleStatusPage() {
   rowRO(p, "Schalterstellung", "", "pos");
   rowRO(p, "Faktor", "", "fak");
   rowRO(p, "Eingang", "", "hzin");
-  rowRO(p, "Ausgang", "", "hzout");
+  rowRO(p, "Ausgang (gemessen)", "", "hzout");
   rowRO(p, "Angezeigtes Tempo (rechnerisch)", "", "speed");
   rowRO(p, "Pulse Eingang", "", "pin");
   rowRO(p, "Pulse Ausgang", "", "pout");
@@ -213,8 +213,8 @@ static const char CALC_JS[] PROGMEM = R"JS(<script>
   function calc(){
     for(var i=0;i<4;i++){
       var f=num('wegzahl')*num('u'+i)/(1000*num('achse')*num('impulse'));
-      var out=document.getElementById('c'+i),ok=f>=0.2&&f<=5;
-      out.textContent=isFinite(f)&&f>0?f.toFixed(3).replace('.',',')+(ok?'':' (außerhalb 0,2 bis 5)'):'-';
+      var out=document.getElementById('c'+i),ok=f>=0.1&&f<=20;
+      out.textContent=isFinite(f)&&f>0?f.toFixed(3).replace('.',',')+(ok?'':' (außerhalb 0,1 bis 20)'):'-';
       out.setAttribute('data-v',ok?f.toFixed(3):'');
     }
   }
@@ -257,7 +257,7 @@ static void handleSettings() {
     rowInput(p, "Abrollumfang (m)", String("name=\"u") + i + "\" type=\"number\" step=\"any\" min=\"0\" max=\"10\" value=\"" +
                                         String(config.umfang[i], 4) + "\"");
     rowOpen(p, "Faktor");
-    p += String("<input name=\"f") + i + "\" type=\"number\" step=\"0.001\" min=\"0.2\" max=\"5\" required value=\"" +
+    p += String("<input name=\"f") + i + "\" type=\"number\" step=\"0.001\" min=\"0.1\" max=\"20\" required value=\"" +
          String(config.faktor[i] / 1000.0f, 3) + "\"><small>berechnet: <span id=\"c" + i + "\">-</span></small>";
     rowClose(p);
   }

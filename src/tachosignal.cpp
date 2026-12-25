@@ -13,6 +13,7 @@ static const uint32_t DEBOUNCE_MS = 200;  // Zwischenstellungen beim Drehen ausb
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static Pulskonto konto;
 static int position = 0;
+static Ausgangsmesser messer;
 
 static void IRAM_ATTR onPulse() {
   portENTER_CRITICAL_ISR(&mux);
@@ -55,6 +56,17 @@ void signalBegin() {
 }
 
 void signalLoop() {
+  static uint32_t gemessen = 0;
+  if (millis() - gemessen >= 1000) {
+    gemessen = millis();
+    portENTER_CRITICAL(&mux);
+    uint32_t flanken = konto.flankenAus;
+    int64_t letzte = konto.letzteFlanke;
+    int64_t jetzt = esp_timer_get_time();
+    portEXIT_CRITICAL(&mux);
+    messer.messen(flanken, letzte, jetzt);
+  }
+
   static int candidate = -1;
   static uint32_t since = 0;
   int now = readSwitch();
@@ -79,6 +91,7 @@ SignalStatus signalStatus() {
   int64_t period = age > k.periode ? age : k.periode;
   s.hzIn = (k.aktiv && k.periode > 0) ? 1e6f / period : 0;
   s.hzOut = s.hzIn * k.faktor / 1000.0f;
+  s.hzOutMess = messer.hz;
   s.pulseIn = k.pulseEin;
   s.pulseOut = k.flankenAus / 2;
   return s;

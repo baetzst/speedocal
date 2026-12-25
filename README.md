@@ -9,7 +9,7 @@ Fahrzeug ist sie noch nicht erprobt.
 
 ## Funktionen
 
-- Faktor 0,2 bis 5,0, getrennt für 4 Schalterstellungen, im Webinterface einstellbar
+- Faktor 0,1 bis 20, getrennt für 4 Schalterstellungen, im Webinterface einstellbar
 - Umschalten auch während der Fahrt
 - Kein Festhalten eines alten Tempos beim Anhalten, keine Altlasten beim Anfahren
 - Webinterface mit Status, Einstellungen und Firmware-Update (von GitHub oder per Datei)
@@ -102,8 +102,8 @@ Beispiel: 16676 × 1,6014 / (1000 × 5,28 × 2,1) = 2,408
 
 Jeder Eingangspuls bringt Guthaben in Höhe des Faktors, jeder Ausgangspuls verbraucht es. Die
 Ausgabefrequenz folgt der gemessenen Periode und wird gleitend langsamer, wenn der nächste Puls
-ausbleibt. Nach 2 s ohne Puls gilt das Fahrzeug als stehend. Pulse mit weniger als 1 ms Abstand
-werden als Störung verworfen. Der Kern steht in `include/pulskonto.h`.
+ausbleibt. Nach 2 s ohne Puls gilt das Fahrzeug als stehend. Pulse mit weniger als 0,2 ms Abstand
+(über 5 kHz) werden als Störung verworfen. Der Kern steht in `include/pulskonto.h`.
 
 ```
 g++ -Wall -Wextra -Iinclude test/test_pulskonto.cpp -o /tmp/t && /tmp/t

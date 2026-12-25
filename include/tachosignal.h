@@ -5,7 +5,8 @@
 struct SignalStatus {
   int position;        // 0..3
   int32_t faktor;      // Promille
-  float hzIn, hzOut;
+  float hzIn, hzOut;   // hzOut = Sollwert aus Eingang und Faktor
+  float hzOutMess;     // tatsaechlich ausgegeben
   uint32_t pulseIn, pulseOut;
 };
 

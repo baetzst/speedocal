@@ -3,8 +3,8 @@
 #include <Arduino.h>
 
 static const int POSITIONS = 4;
-static const int32_t FAKTOR_MIN = 200;   // 0,2
-static const int32_t FAKTOR_MAX = 5000;  // 5,0
+static const int32_t FAKTOR_MIN = 100;    // 0,1
+static const int32_t FAKTOR_MAX = 20000;  // 20,0
 
 struct Config {
   int32_t faktor[POSITIONS] = {2408, 2597, 2730, 2796};  // Promille je Schalterstellung
