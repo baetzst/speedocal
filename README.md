@@ -19,10 +19,7 @@ Fahrzeug ist sie noch nicht erprobt.
 
 ![Schaltplan](docs/schaltplan.png)
 
-[Als PDF](docs/schaltplan.pdf), Quelle: `docs/schaltplan.py` (Python mit `schemdraw`).
-
-Die Firmware ab 0.1.0-beta6 passt zur Platine "Frequenzwandler esp32" mit dieser Belegung
-(der Plan oben ist der ältere Entwurf mit anderen Pins):
+[Als PDF](docs/schaltplan.pdf), Platine "Frequenzwandler esp32" mit ESP32-C3 SuperMini.
 
 | GPIO | Funktion |
 |---|---|
@@ -44,10 +41,12 @@ Frequenzwandler V2.1 (Nano) D8 an GPIO6 und D9 an GPIO5.
 Die Voreinstellungen gelten für einen Tacho mit 16676 Impulsen/km und ein bestimmtes Fahrzeug.
 Für andere Fahrzeuge im Webinterface anpassen.
 
-- **Geber** dreiadrig an J2 (Versorgung, Signal, GND).
-- **JP1** wählt Geber-Versorgung und Pull-up: 1-2 = 5 V (Standard), 2-3 = 12 V. Nie beide Brücken setzen.
-- **JP2** bleibt normalerweise offen; nur setzen, wenn der Tachoeingang keinen eigenen Pull-up hat.
-- **Ausgang:** Open Collector mit ca. 14 mA Strombegrenzung, verträgt einen Kurzschluss nach 12 V.
+- **Versorgung** an VIN (12 V Bordnetz und Masse), Verpolschutz D1, Überspannungsschutz D2, 5 V aus LM2940.
+- **Geber** dreiadrig an SENSOR (12 V, Signal, GND), Versorgung über PTC F1, Pull-up R3 auf der Platine.
+- **Tacho** an TACHO (12 V über PTC F2, GND, Signal).
+- **Ausgang:** Open Collector mit ca. 14 mA Strombegrenzung und TVS D6. Die Platine hat keinen
+  Pull-up am Ausgang, ihn muss der Tachoeingang mitbringen.
+- OLED-Anschluss und Taster CALIBRATE sind vorgesehen, die Firmware nutzt sie noch nicht.
 - Nur die Leitung zum Tacho auftrennen. Steuergeräte sollen weiter das Originalsignal bekommen.
 
 ## Bauen und Flashen
